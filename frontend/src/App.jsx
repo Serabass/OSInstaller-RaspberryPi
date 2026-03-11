@@ -349,7 +349,7 @@ export default function App() {
             fetch('/api/fetch-iso-from-builder/result', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-              body: JSON.stringify({ job_id, builder_http_url, proxmox_version: pv || proxmoxVersion }),
+              body: JSON.stringify({ job_id, builder_http_url, proxmox_version: pv || proxmoxVersion, fqdn }),
             })
               .then((res) => res.json())
               .then((result) => {

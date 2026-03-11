@@ -36,7 +36,7 @@ Remove-Item -Recurse -Force $staging -ErrorAction SilentlyContinue
 
 $sizeMb = [math]::Round((Get-Item "$repoRoot\$archive").Length / 1MB, 2)
 Write-Host "  Sending $archive ($sizeMb MB) to $Rpi..." -ForegroundColor Cyan
-& scp -o StrictHostKeyChecking=no -o ConnectTimeout=30 "$repoRoot\$archive" "${Rpi}:${Proj}/"
+& scp -o StrictHostKeyChecking=no -o ConnectTimeout=600 "$repoRoot\$archive" "${Rpi}:${Proj}/"
 $scpOk = $LASTEXITCODE -eq 0
 Remove-Item "$repoRoot\$archive" -Force -ErrorAction SilentlyContinue
 
@@ -47,7 +47,7 @@ if (-not $scpOk) {
 }
 
 Write-Host "  Extracting on RPi..." -ForegroundColor Cyan
-& ssh -o StrictHostKeyChecking=no -o ConnectTimeout=30 $Rpi "cd $Proj && tar xzf $archive && rm -f $archive"
+& ssh -o StrictHostKeyChecking=no -o ConnectTimeout=600 $Rpi "cd $Proj && tar xzf $archive && rm -f $archive"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Extract failed." -ForegroundColor Yellow
     Set-Location $repoRoot
@@ -59,7 +59,7 @@ Write-Host "[upload] Done." -ForegroundColor Green
 if ($Build) {
     Write-Host "[build] Building and starting container on RPi..." -ForegroundColor Cyan
     $cmd = "sudo docker stop install-appliance 2>/dev/null; sudo docker rm install-appliance 2>/dev/null; cd $Proj && sudo docker build -t reg.home.local/install-appliance:latest . && sudo mkdir -p /var/lib/install-appliance/isos /var/lib/install-appliance/export && sudo docker run -d --name install-appliance --restart unless-stopped -p 80:8080 -e INSTALL_APPLIANCE_DATA=/data -e INSTALL_APPLIANCE_HOST=0.0.0.0 -e INSTALL_APPLIANCE_PORT=8080 -e INSTALL_APPLIANCE_DOWNLOAD_SSL_VERIFY=0 -e INSTALL_APPLIANCE_HOST_DATA_PATH=/var/lib/install-appliance -e INSTALL_APPLIANCE_GADGET_START=/app/scripts/gadget-start.sh -e INSTALL_APPLIANCE_GADGET_STOP=/app/scripts/gadget-stop.sh -v /var/lib/install-appliance:/data -v /var/lib/install-appliance:/var/lib/install-appliance -v /sys/kernel/config:/sys/kernel/config --privileged reg.home.local/install-appliance:latest"
-    & ssh -o StrictHostKeyChecking=no -o ConnectTimeout=30 $Rpi $cmd
+    & ssh -o StrictHostKeyChecking=no -o ConnectTimeout=600 $Rpi $cmd
     if ($LASTEXITCODE -eq 0) { Write-Host "Done. UI: http://192.168.88.251/" -ForegroundColor Green }
 } else {
     Write-Host "To build and run on RPi: .\scripts\upload-to-rpi.ps1 -Build" -ForegroundColor Gray

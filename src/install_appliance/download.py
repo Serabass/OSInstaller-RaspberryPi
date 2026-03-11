@@ -9,7 +9,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
-from install_appliance.config import ISOS_DIR, CACHE_DIR, DOWNLOAD_SSL_VERIFY
+from install_appliance.config import ISOS_DIR, CACHE_DIR, DOWNLOAD_SSL_VERIFY, DOWNLOAD_TIMEOUT
 
 
 def _ssl_context() -> ssl.SSLContext:
@@ -70,7 +70,7 @@ def _fetch_proxmox_sha256sums() -> dict[str, str]:
     cache_file = CACHE_DIR / "proxmox-SHA256SUMS.txt"
     try:
         req = urllib.request.Request(SHA256SUMS_URL, headers={"User-Agent": "Install-Appliance/1.0"})
-        with urllib.request.urlopen(req, timeout=30, context=_ssl_context()) as resp:
+        with urllib.request.urlopen(req, timeout=60, context=_ssl_context()) as resp:
             cache_file.write_bytes(resp.read())
     except Exception:
         if cache_file.exists():
@@ -95,7 +95,7 @@ def download_by_url(url: str, job_id: str) -> None:
     _notify_progress(job_id)
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Install-Appliance/1.0"})
-        with urllib.request.urlopen(req, timeout=30, context=_ssl_context()) as resp:
+        with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT, context=_ssl_context()) as resp:
             total = int(resp.headers.get("Content-Length", 0) or 0)
             downloaded = 0
             last_notify_pct = 0
@@ -195,7 +195,7 @@ def download_proxmox_version(version: str, job_id: str) -> None:
         sums = _fetch_proxmox_sha256sums()
         expected_sha = sums.get(iso_name)
         req = urllib.request.Request(url, headers={"User-Agent": "Install-Appliance/1.0"})
-        with urllib.request.urlopen(req, timeout=30, context=_ssl_context()) as resp:
+        with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT, context=_ssl_context()) as resp:
             total = int(resp.headers.get("Content-Length", 0) or 0)
             downloaded = 0
             hasher = hashlib.sha256()

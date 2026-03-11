@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Body, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from builder.build_iso import build_iso, build_iso_http
+from builder.build_iso import build_iso, build_iso_http, warm_cache
 
 app = FastAPI(title="prox-server builder", version="0.1.0")
 
@@ -88,7 +88,7 @@ async def ws_build_progress(websocket: WebSocket, job_id: str):
     try:
         while True:
             try:
-                msg = await asyncio.wait_for(q.get(), timeout=300.0)
+                msg = await asyncio.wait_for(q.get(), timeout=600.0)
             except asyncio.TimeoutError:
                 await websocket.send_json({"step": "timeout", "message": "No progress"})
                 continue
@@ -124,3 +124,16 @@ def api_build_iso_result(job_id: str):
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/warm-cache")
+async def api_warm_cache(versions: str | None = None):
+    """
+    Trigger cache warm: request Proxmox base ISO(s) from the cache (nginx).
+    Default: only latest version (9.1) for faster runs. Optional ?versions=9.1,9.0 to warm multiple.
+    Call with long timeout for first run (MISS); subsequent runs are fast (HIT).
+    """
+    loop = asyncio.get_running_loop()
+    to_warm = [v.strip() for v in versions.split(",") if v.strip()] if versions else None
+    results = await loop.run_in_executor(_executor, lambda: warm_cache(to_warm))
+    return {"status": "done", "results": results}

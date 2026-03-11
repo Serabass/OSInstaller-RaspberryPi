@@ -21,3 +21,6 @@ PORT = int(os.environ.get("INSTALL_APPLIANCE_PORT", "80"))
 
 # Set to "0", "false", "no" to skip SSL verification for ISO downloads (e.g. behind proxy with cert)
 DOWNLOAD_SSL_VERIFY = os.environ.get("INSTALL_APPLIANCE_DOWNLOAD_SSL_VERIFY", "1").lower() not in ("0", "false", "no")
+
+# Timeout in seconds for ISO/download HTTP requests (large files)
+DOWNLOAD_TIMEOUT = int(os.environ.get("INSTALL_APPLIANCE_DOWNLOAD_TIMEOUT", "3600"))

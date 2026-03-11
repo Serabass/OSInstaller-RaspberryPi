@@ -20,6 +20,11 @@ CACHE_BASE_URL = os.environ.get("CACHE_BASE_URL", "http://cache")
 PREPARE_TIMEOUT = int(os.environ.get("PREPARE_ISO_TIMEOUT", "300"))
 SSL_VERIFY = os.environ.get("DOWNLOAD_SSL_VERIFY", "0").lower() not in ("0", "false", "no")
 
+# Versions for warm cache: only latest by default (faster tests)
+PROXMOX_VERSION_LATEST = "9.1"
+PROXMOX_VERSIONS = ["9.1", "9.0", "8.4", "8.2"]
+CACHE_WARM_TIMEOUT = int(os.environ.get("CACHE_WARM_TIMEOUT", "3600"))
+
 
 def _normalize_params(params: dict[str, Any]) -> dict[str, Any]:
     """Sort keys and drop None/empty for stable cache key."""
@@ -96,6 +101,7 @@ def _run_prepare_iso(source_iso: Path, answer_path: Path, work_dir: Path) -> Pat
         timeout=30,
         cwd=str(work_dir),
     )
+    out_path = work_dir / (source_iso.stem + "-auto-from-iso.iso")
     subprocess.run(
         [
             "proxmox-auto-install-assistant",
@@ -105,6 +111,8 @@ def _run_prepare_iso(source_iso: Path, answer_path: Path, work_dir: Path) -> Pat
             "iso",
             "--answer-file",
             str(answer_path),
+            "--output",
+            str(out_path),
         ],
         check=True,
         capture_output=True,
@@ -112,15 +120,15 @@ def _run_prepare_iso(source_iso: Path, answer_path: Path, work_dir: Path) -> Pat
         timeout=PREPARE_TIMEOUT,
         cwd=str(work_dir),
     )
-    # Tool writes result next to source ISO with -auto-from-iso.iso suffix
-    prepared = source_iso.parent / (source_iso.stem + "-auto-from-iso.iso")
-    if not prepared.is_file():
-        raise FileNotFoundError(f"prepare-iso did not create {prepared}")
-    return prepared
+    if not out_path.is_file():
+        raise FileNotFoundError(f"prepare-iso did not create {out_path}")
+    return out_path
 
 
 def _run_prepare_iso_http(source_iso: Path, answer_url: str, work_dir: Path) -> Path:
     """Run prepare-iso with --fetch-from http --url <answer_url>. No local answer file."""
+    out_name = source_iso.stem + "-auto-from-http.iso"
+    out_path = work_dir / out_name
     subprocess.run(
         [
             "proxmox-auto-install-assistant",
@@ -130,6 +138,8 @@ def _run_prepare_iso_http(source_iso: Path, answer_url: str, work_dir: Path) -> 
             "http",
             "--url",
             answer_url,
+            "--output",
+            str(out_path),
         ],
         check=True,
         capture_output=True,
@@ -137,10 +147,9 @@ def _run_prepare_iso_http(source_iso: Path, answer_url: str, work_dir: Path) -> 
         timeout=PREPARE_TIMEOUT,
         cwd=str(work_dir),
     )
-    prepared = source_iso.parent / (source_iso.stem + "-auto-from-http.iso")
-    if not prepared.is_file():
-        raise FileNotFoundError(f"prepare-iso did not create {prepared}")
-    return prepared
+    if not out_path.is_file():
+        raise FileNotFoundError(f"prepare-iso did not create {out_path}")
+    return out_path
 
 
 def build_iso(params: dict[str, Any], proxmox_version: str) -> Path:
@@ -205,3 +214,36 @@ def build_iso_http(
         shutil.move(str(prepared), str(out_file))
     cb("done", "ISO ready")
     return out_file
+
+
+def warm_cache(versions: list[str] | None = None) -> list[dict[str, str]]:
+    """
+    Request Proxmox base ISO(s) from cache (nginx) so they get downloaded and cached.
+    By default only latest version (9.1) for faster runs. Stream-read to avoid loading full ISO into memory.
+    Returns list of {version, status}.
+    """
+    to_warm = versions if versions is not None else [PROXMOX_VERSION_LATEST]
+    base = CACHE_BASE_URL.rstrip("/")
+    results = []
+    chunk_size = 1024 * 1024
+    for version in to_warm:
+        name = f"proxmox-ve_{version}-1.iso"
+        url = f"{base}/iso/{name}"
+        req = urllib.request.Request(url, headers={"User-Agent": "prox-server-builder/1.0"})
+        try:
+            if not SSL_VERIFY:
+                opener = urllib.request.build_opener(
+                    urllib.request.HTTPSHandler(context=ssl._create_unverified_context())
+                )
+                resp = opener.open(req, timeout=CACHE_WARM_TIMEOUT)
+            else:
+                resp = urllib.request.urlopen(req, timeout=CACHE_WARM_TIMEOUT, context=ssl.create_default_context())
+            with resp:
+                while True:
+                    chunk = resp.read(chunk_size)
+                    if not chunk:
+                        break
+            results.append({"version": version, "status": "ok"})
+        except Exception as e:
+            results.append({"version": version, "status": "error", "detail": str(e)})
+    return results

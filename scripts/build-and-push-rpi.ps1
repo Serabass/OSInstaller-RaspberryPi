@@ -33,7 +33,7 @@ if ($LASTEXITCODE -ne 0) {
 
 $sizeMb = [math]::Round((Get-Item $ImageTar).Length / 1MB, 2)
 Write-Host "[2/4] Uploading $ImageTar ($sizeMb MB) to $Rpi..." -ForegroundColor Cyan
-& scp -o StrictHostKeyChecking=no -o ConnectTimeout=30 $ImageTar "${Rpi}:${RemotePath}/"
+& scp -o StrictHostKeyChecking=no -o ConnectTimeout=600 $ImageTar "${Rpi}:${RemotePath}/"
 if ($LASTEXITCODE -ne 0) {
     Remove-Item $ImageTar -Force -ErrorAction SilentlyContinue
     Write-Host "scp failed." -ForegroundColor Red
@@ -63,7 +63,7 @@ sudo docker run -d --name install-appliance --restart unless-stopped -p 80:8080 
   --privileged \
   $imageName
 "@
-& ssh -o StrictHostKeyChecking=no -o ConnectTimeout=30 $Rpi $runCmd
+& ssh -o StrictHostKeyChecking=no -o ConnectTimeout=600 $Rpi $runCmd
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Load/run failed." -ForegroundColor Red
     Set-Location $repoRoot

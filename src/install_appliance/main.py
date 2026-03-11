@@ -222,7 +222,7 @@ def api_fetch_iso_from_builder(
         headers={"Content-Type": "application/json"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=90) as resp:
             if resp.status != 200:
                 raise HTTPException(
                     status_code=502,
@@ -256,7 +256,7 @@ def api_fetch_iso_from_builder(
 
 @app.post("/api/fetch-iso-from-builder/result")
 def api_fetch_iso_from_builder_result(body: dict[str, Any] = Body(default_factory=dict)):
-    """After build is done (via WebSocket), download ISO from builder and save to local ISOS_DIR. Body: job_id, builder_http_url, proxmox_version (optional)."""
+    """After build is done (via WebSocket), download the prepared ISO from builder and save to local ISOS_DIR. Source/base ISO stays in builder cache; only the autoinstall ISO is transferred. Body: job_id, builder_http_url, proxmox_version (optional), fqdn (optional, for unique filename)."""
     job_id = (body.get("job_id") or "").strip()
     builder_http_url = (body.get("builder_http_url") or body.get("builder_url") or "").strip().rstrip("/")
     if not job_id or not builder_http_url:
@@ -265,14 +265,16 @@ def api_fetch_iso_from_builder_result(body: dict[str, Any] = Body(default_factor
         raise HTTPException(status_code=400, detail="builder_http_url must be http:// or https://")
 
     proxmox_version = str(body.get("proxmox_version") or "9.1").strip()
+    fqdn_raw = (body.get("fqdn") or "pve.local").strip() or "pve.local"
+    fqdn_safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in fqdn_raw).strip("_") or "pve_local"
+    filename = f"proxmox-ve_{proxmox_version}-1-{fqdn_safe}-auto-from-http.iso"
     url = f"{builder_http_url}/api/build-iso/result/{job_id}"
+    out_path = Path(ISOS_DIR) / filename
     req = urllib.request.Request(url, method="GET")
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=900) as resp:
             if resp.status != 200:
                 raise HTTPException(status_code=502, detail=f"Builder result returned {resp.status}")
-            filename = f"proxmox-ve_{proxmox_version}-1-auto-from-http.iso"
-            out_path = Path(ISOS_DIR) / filename
             chunk_size = 1024 * 1024
             with open(out_path, "wb") as f:
                 while True:

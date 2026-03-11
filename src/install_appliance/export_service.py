@@ -38,7 +38,7 @@ def start_gadget(backing_file: str | Path) -> tuple[bool, str]:
             check=True,
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=60,
         )
         return True, "Gadget started"
     except subprocess.CalledProcessError as e:
@@ -57,7 +57,7 @@ def stop_gadget() -> tuple[bool, str]:
             check=True,
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=60,
         )
         return True, "Gadget stopped"
     except subprocess.CalledProcessError as e:
