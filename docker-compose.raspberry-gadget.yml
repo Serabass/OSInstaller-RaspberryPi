@@ -1,0 +1,17 @@
+# Extends docker-compose.raspberry.yml: enables USB gadget from inside the container (configfs + privileged + host path).
+# Prerequisites on RPi: dtoverlay=dwc2 and modules-load=dwc2 in /boot (see docs/usb-gadget.md).
+#   sudo mkdir -p /var/lib/install-appliance/isos /var/lib/install-appliance/export
+# Run with BOTH files:
+#   docker compose -f docker-compose.raspberry.yml -f docker-compose.raspberry-gadget.yml up -d
+
+services:
+  app:
+    image: reg.home.local/install-appliance:latest
+    environment:
+      INSTALL_APPLIANCE_HOST_DATA_PATH: /var/lib/install-appliance
+      INSTALL_APPLIANCE_GADGET_START: /app/scripts/gadget-start.sh
+      INSTALL_APPLIANCE_GADGET_STOP: /app/scripts/gadget-stop.sh
+    volumes:
+      - /var/lib/install-appliance:/data
+      - /sys/kernel/config:/sys/kernel/config
+    privileged: true

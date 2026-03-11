@@ -1,0 +1,25 @@
+# Install Appliance on Raspberry Pi — image from Docker Hub (public).
+# Usage: DOCKERHUB_USER=myuser docker compose -f docker-compose.raspberry.hub.yml up -d
+# Or export DOCKERHUB_USER=myuser then docker compose -f docker-compose.raspberry.hub.yml up -d
+#
+# Prerequisites: docs/usb-gadget.md. On host: sudo mkdir -p /var/lib/install-appliance/isos /var/lib/install-appliance/export
+
+services:
+  app:
+    image: ${DOCKERHUB_USER}/install-appliance:latest
+    container_name: install-appliance
+    restart: unless-stopped
+    ports:
+      - "80:8080"
+    environment:
+      INSTALL_APPLIANCE_DATA: /data
+      INSTALL_APPLIANCE_HOST: "0.0.0.0"
+      INSTALL_APPLIANCE_PORT: "8080"
+      INSTALL_APPLIANCE_HOST_DATA_PATH: /var/lib/install-appliance
+      INSTALL_APPLIANCE_GADGET_START: /app/scripts/gadget-start.sh
+      INSTALL_APPLIANCE_GADGET_STOP: /app/scripts/gadget-stop.sh
+    volumes:
+      - /var/lib/install-appliance:/data
+      - /var/lib/install-appliance:/var/lib/install-appliance
+      - /sys/kernel/config:/sys/kernel/config
+    privileged: true

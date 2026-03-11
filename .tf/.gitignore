@@ -1,0 +1,19 @@
+# Providers (terraform init)
+.terraform/
+
+# State (may contain secrets)
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+
+# Plan file (optional, often local)
+tfplan
+*.tfplan
+
+# Local caches
+.cache/
+cache-nginx/
+proxmox/.cache/
+
+# Lock file is usually committed to pin provider versions
+# .terraform.lock.hcl

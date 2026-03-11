@@ -1,0 +1,4 @@
+# Local answers (passwords, hostnames) - track only example.answer.toml
+answer.toml
+*.local.toml
+*.secret.toml

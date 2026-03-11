@@ -1,0 +1,31 @@
+# Install Appliance on Raspberry Pi (with USB gadget from Docker)
+# Uses image from insecure registry reg.home.local
+# Add to /etc/docker/daemon.json on RPi: "insecure-registries": ["reg.home.local"]
+#
+# Prerequisites for gadget: dtoverlay=dwc2 in [all], modules-load=dwc2,libcomposite in cmdline (see docs/usb-gadget.md).
+# On host: sudo mkdir -p /var/lib/install-appliance/isos /var/lib/install-appliance/export
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: reg.home.local/install-appliance:latest
+    container_name: install-appliance
+    restart: unless-stopped
+    ports:
+      - "80:8080"
+    environment:
+      INSTALL_APPLIANCE_DATA: /data
+      INSTALL_APPLIANCE_HOST: "0.0.0.0"
+      INSTALL_APPLIANCE_PORT: "8080"
+      INSTALL_APPLIANCE_HOST_DATA_PATH: /var/lib/install-appliance
+      INSTALL_APPLIANCE_GADGET_START: /app/scripts/gadget-start.sh
+      INSTALL_APPLIANCE_GADGET_STOP: /app/scripts/gadget-stop.sh
+      # If Proxmox ISO download fails with SSL (e.g. proxy), set to 0:
+      # INSTALL_APPLIANCE_DOWNLOAD_SSL_VERIFY: "0"
+    volumes:
+      - /var/lib/install-appliance:/data
+      - /var/lib/install-appliance:/var/lib/install-appliance
+      - /sys/kernel/config:/sys/kernel/config
+    privileged: true

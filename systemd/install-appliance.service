@@ -1,0 +1,19 @@
+[Unit]
+Description=Install Appliance API and Web UI (native deployment)
+After=network-online.target install-appliance-gadget.service
+
+[Service]
+Type=simple
+User=install-appliance
+Group=install-appliance
+WorkingDirectory=/var/lib/install-appliance/app
+Environment=INSTALL_APPLIANCE_DATA=/var/lib/install-appliance
+Environment=PYTHONPATH=/var/lib/install-appliance/app/src
+Environment=INSTALL_APPLIANCE_HOST=0.0.0.0
+Environment=INSTALL_APPLIANCE_PORT=80
+ExecStart=/usr/bin/python3 -m uvicorn install_appliance.main:app --host ${INSTALL_APPLIANCE_HOST} --port ${INSTALL_APPLIANCE_PORT}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,37 @@
+# Standalone stack: cache (nginx) + builder. No Terraform.
+# Run on Windows (e.g. host 192.168.88.3): builder URL for Pi UI = http://192.168.88.3:8081, cache = :9091.
+# From repo root: docker compose -f .prox-server/docker-compose.yml up -d
+# Or: cd .prox-server && docker compose up -d
+# Data: .prox-server/data/ (gitignored): cache/, built/, base/
+
+services:
+  cache:
+    image: nginx:alpine
+    container_name: prox-server-cache
+    user: "0:0"
+    restart: unless-stopped
+    ports:
+      - "9091:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./data/cache:/var/cache/nginx/proxmox
+
+  builder:
+    build:
+      context: .
+      dockerfile: Dockerfile.builder
+    image: prox-server-builder
+    container_name: prox-server-builder
+    restart: unless-stopped
+    depends_on:
+      - cache
+    ports:
+      - "8081:8081"
+    environment:
+      CACHE_BASE_URL: http://cache
+      BUILT_DIR: /data/built
+      BASE_DIR: /data/base
+      DOWNLOAD_SSL_VERIFY: "0"
+    volumes:
+      - ./data/built:/data/built
+      - ./data/base:/data/base

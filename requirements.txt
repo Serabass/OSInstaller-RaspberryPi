@@ -1,0 +1,17 @@
+# Install Appliance - dependencies
+# Python 3.9+
+
+fastapi>=0.100.0
+uvicorn[standard]>=0.22.0
+pydantic>=2.0
+pydantic-settings>=2.0
+
+# Tests
+pytest>=7.0
+httpx>=0.24
+
+# Optional: for running prepare-iso in subprocess
+# (proxmox-auto-install-assistant must be on host or in container)
+
+# SSH client for prepare-iso-via-ssh
+paramiko>=3.0.0

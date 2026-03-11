@@ -1,0 +1,5 @@
+# Built ISOs + cache (reproducible by build)
+data/
+
+# Builder cache (optional, if builder dir is generated)
+# builder/

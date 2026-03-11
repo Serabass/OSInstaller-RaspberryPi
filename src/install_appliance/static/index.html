@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install Appliance</title>
+  <style>
+    body { font-family: sans-serif; max-width: 720px; margin: 1rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.25rem; }
+    section { margin: 1rem 0; padding: 1rem; border: 1px solid #ccc; border-radius: 4px; }
+    label { display: block; margin-top: 0.5rem; }
+    input, select, button { margin-top: 0.25rem; padding: 0.35rem; }
+    button { cursor: pointer; background: #333; color: #fff; border: none; border-radius: 4px; padding: 0.5rem 1rem; }
+    button.secondary { background: #666; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .error { color: #c00; }
+    .success { color: #080; }
+    pre { background: #f5f5f5; padding: 0.5rem; overflow-x: auto; font-size: 0.85rem; }
+    ul { list-style: none; padding: 0; }
+    li { padding: 0.25rem 0; border-bottom: 1px solid #eee; }
+  </style>
+</head>
+<body>
+  <h1>Install Appliance</h1>
+  <p>Prepare ISO and export to server via USB. Access: <code>http://&lt;rpi-ip&gt;:80</code></p>
+
+  <section>
+    <h2>ISOs</h2>
+    <div>
+      <h3>Download ISO</h3>
+      <label>Direct URL <input type="url" id="iso-url" placeholder="https://download.proxmox.com/iso/proxmox-ve_9.1-1.iso"></label>
+      <button type="button" id="btn-download-url">Download from URL</button>
+      <br><br>
+      <label>Proxmox version
+        <select id="proxmox-version">
+          <option value="9.1">9.1</option>
+          <option value="9.0">9.0</option>
+          <option value="8.4">8.4</option>
+          <option value="8.2">8.2</option>
+        </select>
+      </label>
+      <button type="button" id="btn-download-proxmox">Download Proxmox ISO</button>
+      <p id="download-msg"></p>
+      <p id="download-progress" style="display:none;">Downloading: <span id="download-pct">0</span>%</p>
+    </div>
+    <ul id="isos"></ul>
+    <p id="isos-msg" class="error"></p>
+  </section>
+
+  <section>
+    <h2>Profiles</h2>
+    <ul id="profiles"></ul>
+  </section>
+
+  <section>
+    <h2>Proxmox params (answer.toml)</h2>
+    <label>FQDN <input type="text" id="fqdn" value="pve.local"></label>
+    <label>Root password <input type="password" id="root_password" placeholder="CHANGE-ME"></label>
+    <label>Timezone <input type="text" id="timezone" value="UTC"></label>
+    <label>Disk list (comma-separated) <input type="text" id="disk_list" value="sda"></label>
+    <button type="button" id="btn-generate">Generate answer.toml</button>
+    <pre id="toml-out" style="display:none;"></pre>
+  </section>
+
+  <section>
+    <h2>Export</h2>
+    <label>Backing file path (ISO or prepared image) <input type="text" id="backing_file" placeholder="/var/lib/install-appliance/isos/proxmox-autoinstall.iso"></label>
+    <button type="button" id="btn-start">Start gadget (connect USB to server)</button>
+    <button type="button" id="btn-stop" class="secondary">Stop gadget</button>
+    <p id="export-msg"></p>
+  </section>
+
+  <script>
+    const api = (path, opts = {}) => fetch(path, { headers: { 'Accept': 'application/json', ...opts.headers }, ...opts }).then(r => r.json());
+
+    async function loadIsos() {
+      try {
+        const list = await api('/api/isos');
+        const ul = document.getElementById('isos');
+        ul.innerHTML = '';
+        document.getElementById('isos-msg').textContent = '';
+        if (list.length === 0) {
+          ul.innerHTML = '<li>No ISO files. Download one above or add to data dir isos/.</li>';
+        } else {
+          list.forEach(i => {
+            const li = document.createElement('li');
+            li.textContent = i.name + ' (' + (i.size / 1024 / 1024).toFixed(1) + ' MiB)';
+            ul.appendChild(li);
+          });
+          const pathInput = document.getElementById('backing_file');
+          if (pathInput && !pathInput.value && list[0]) pathInput.placeholder = list[0].path;
+        }
+      } catch (e) {
+        document.getElementById('isos-msg').textContent = 'Error: ' + e.message;
+      }
+    }
+
+    function pollDownloadStatus(jobId) {
+      const msgEl = document.getElementById('download-msg');
+      const progressEl = document.getElementById('download-progress');
+      const pctEl = document.getElementById('download-pct');
+      const check = async () => {
+        try {
+          const s = await api('/api/isos/download/status/' + jobId);
+          pctEl.textContent = s.progress_pct || 0;
+          progressEl.style.display = 'block';
+          if (s.status === 'done') {
+            progressEl.style.display = 'none';
+            msgEl.textContent = 'Downloaded: ' + (s.name || s.path || '');
+            msgEl.className = 'success';
+            document.getElementById('btn-download-url').disabled = false;
+            document.getElementById('btn-download-proxmox').disabled = false;
+            loadIsos();
+            return true;
+          } else if (s.status === 'error') {
+            progressEl.style.display = 'none';
+            msgEl.textContent = 'Error: ' + (s.error || '');
+            msgEl.className = 'error';
+            document.getElementById('btn-download-url').disabled = false;
+            document.getElementById('btn-download-proxmox').disabled = false;
+            return true;
+          }
+        } catch (e) {
+          msgEl.textContent = 'Error: ' + e.message;
+          msgEl.className = 'error';
+          document.getElementById('btn-download-url').disabled = false;
+          document.getElementById('btn-download-proxmox').disabled = false;
+          return true;
+        }
+        return false;
+      };
+      setTimeout(function run() {
+        check().then(done => { if (!done) setTimeout(run, 2000); });
+      }, 1000);
+    }
+
+    document.getElementById('btn-download-url').onclick = async () => {
+      const url = document.getElementById('iso-url').value.trim();
+      if (!url) { document.getElementById('download-msg').textContent = 'Enter URL.'; document.getElementById('download-msg').className = 'error'; return; }
+      document.getElementById('download-msg').textContent = 'Starting download...';
+      document.getElementById('download-msg').className = '';
+      document.getElementById('btn-download-url').disabled = true;
+      document.getElementById('btn-download-proxmox').disabled = true;
+      try {
+        const res = await api('/api/isos/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: url }) });
+        document.getElementById('download-msg').textContent = 'Download started. Job: ' + res.job_id;
+        pollDownloadStatus(res.job_id);
+      } catch (e) {
+        document.getElementById('download-msg').textContent = e.message || (e.detail && (Array.isArray(e.detail) ? e.detail[0].msg : e.detail)) || 'Failed';
+        document.getElementById('download-msg').className = 'error';
+        document.getElementById('btn-download-url').disabled = false;
+        document.getElementById('btn-download-proxmox').disabled = false;
+      }
+    };
+
+    document.getElementById('btn-download-proxmox').onclick = async () => {
+      const version = document.getElementById('proxmox-version').value;
+      document.getElementById('download-msg').textContent = 'Starting download Proxmox ' + version + '...';
+      document.getElementById('download-msg').className = '';
+      document.getElementById('btn-download-url').disabled = true;
+      document.getElementById('btn-download-proxmox').disabled = true;
+      try {
+        const res = await api('/api/isos/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proxmox_version: version }) });
+        document.getElementById('download-msg').textContent = 'Download started. Job: ' + res.job_id;
+        pollDownloadStatus(res.job_id);
+      } catch (e) {
+        document.getElementById('download-msg').textContent = e.message || (e.detail && (Array.isArray(e.detail) ? e.detail[0].msg : e.detail)) || 'Failed';
+        document.getElementById('download-msg').className = 'error';
+        document.getElementById('btn-download-url').disabled = false;
+        document.getElementById('btn-download-proxmox').disabled = false;
+      }
+    };
+
+    async function loadProfiles() {
+      try {
+        const list = await api('/api/profiles');
+        const ul = document.getElementById('profiles');
+        ul.innerHTML = '';
+        list.forEach(p => {
+          const li = document.createElement('li');
+          li.textContent = p.name || p.id;
+          ul.appendChild(li);
+        });
+      } catch (_) {}
+    }
+
+    document.getElementById('btn-generate').onclick = async () => {
+      const params = {
+        fqdn: document.getElementById('fqdn').value,
+        timezone: document.getElementById('timezone').value,
+        disk_list: document.getElementById('disk_list').value.split(',').map(s => s.trim()).filter(Boolean),
+      };
+      const pw = document.getElementById('root_password').value;
+      if (pw) params.root_password = pw;
+      try {
+        const res = await api('/api/generate-answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) });
+        const pre = document.getElementById('toml-out');
+        pre.textContent = res.toml || '';
+        pre.style.display = 'block';
+      } catch (e) {
+        document.getElementById('toml-out').textContent = 'Error: ' + e.message;
+        document.getElementById('toml-out').style.display = 'block';
+      }
+    };
+
+    document.getElementById('btn-start').onclick = async () => {
+      const path = document.getElementById('backing_file').value.trim();
+      if (!path) { document.getElementById('export-msg').textContent = 'Enter backing file path.'; document.getElementById('export-msg').className = 'error'; return; }
+      try {
+        const res = await api('/api/export/start?backing_file=' + encodeURIComponent(path), { method: 'POST' });
+        document.getElementById('export-msg').textContent = res.message || 'Started.';
+        document.getElementById('export-msg').className = 'success';
+      } catch (e) {
+        document.getElementById('export-msg').textContent = e.message || (e.detail && (Array.isArray(e.detail) ? e.detail[0].msg : e.detail)) || 'Failed';
+        document.getElementById('export-msg').className = 'error';
+      }
+    };
+
+    document.getElementById('btn-stop').onclick = async () => {
+      try {
+        const res = await api('/api/export/stop', { method: 'POST' });
+        document.getElementById('export-msg').textContent = res.message || 'Stopped.';
+        document.getElementById('export-msg').className = 'success';
+      } catch (e) {
+        document.getElementById('export-msg').textContent = e.message || (e.detail && (Array.isArray(e.detail) ? e.detail[0].msg : e.detail)) || 'Failed';
+        document.getElementById('export-msg').className = 'error';
+      }
+    };
+
+    loadIsos();
+    loadProfiles();
+  </script>
+</body>
+</html>

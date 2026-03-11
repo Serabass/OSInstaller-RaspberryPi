@@ -1,0 +1,33 @@
+# Git
+.git
+.gitignore
+.dockerignore
+
+# Python
+__pycache__
+*.pyc
+.venv
+venv
+*.egg-info
+
+# Frontend (will be built in container)
+frontend/node_modules
+frontend/dist
+
+# Data
+data/
+*.iso
+/var/
+
+# Docs and plans (not needed in image)
+docs/
+.cursor/
+*.md
+!README.md
+
+# Tests (not needed in image)
+tests/
+
+# IDE
+.idea
+.vscode

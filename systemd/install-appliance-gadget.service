@@ -1,0 +1,15 @@
+[Unit]
+Description=USB Mass Storage gadget for Install Appliance (start/stop via script or API)
+After=network-online.target
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Actual start/stop is done by gadget-start.sh / gadget-stop.sh or by API calling them.
+# This unit can be used to ensure configfs is available and export dir exists.
+ExecStart=/bin/bash -c 'mkdir -p /var/lib/install-appliance/export'
+ExecStop=/bin/true
+
+[Install]
+WantedBy=multi-user.target

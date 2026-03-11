@@ -1,0 +1,58 @@
+# --- IDE / editor ---
+.cursor/
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+.eggs/
+*.egg-info/
+*.egg
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Secrets / config (track only example) ---
+*.toml
+!config/example.answer.toml
+
+# --- Prox server stack (cache + built ISOs) ---
+.prox-server/data/
+
+# --- Terraform (state + providers + plan cache) ---
+.tf/.terraform/
+.tf/*.tfstate
+.tf/*.tfstate.*
+.tf/tfplan
+.tf/.cache/
+.tf/cache-nginx/
+.tf/proxmox/.cache/
+
+# --- Build / artifacts ---
+output/
+input/*.iso
+*.iso
+install-appliance.tar
+*.tar
+
+# --- Logs ---
+*.log
+logs/
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Misc ---
+/var/

@@ -1,0 +1,18 @@
+# Proxmox VE Automated Installation - example answer file
+# Copy to config/answer.toml and adjust for your environment.
+# Docs: https://pve.proxmox.com/wiki/Automated_Installation
+
+[global]
+keyboard = "en-us"
+country = "us"
+fqdn = "pve.local"
+mailto = "root@localhost"
+timezone = "UTC"
+root-password = "CHANGE-ME"
+
+[network]
+source = "from-dhcp"
+
+[disk-setup]
+filesystem = "ext4"
+disk-list = ["sda"]
