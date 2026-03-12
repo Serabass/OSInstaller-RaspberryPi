@@ -139,7 +139,8 @@ The app can start/stop the gadget from inside the container **only if** the cont
    ```
    This mounts `/var/lib/install-appliance` as `/data`, mounts `/sys/kernel/config`, runs the container privileged, and sets `INSTALL_APPLIANCE_HOST_DATA_PATH=/var/lib/install-appliance` so the kernel sees the host path for the backing file.
 4. **In the UI:** Choose an ISO under "Backing file path", e.g. `/data/isos/proxmox-ve_9.1-1.iso`. The app will pass `/var/lib/install-appliance/isos/proxmox-ve_9.1-1.iso` to the gadget script so the host kernel can open it.
-5. **Connect:** Plug the server into the Pi's **USB-C** port. The server should see the disk after you click "Start gadget" in the UI.
+5. **Device name (BIOS):** Optionally set "Device name (BIOS)" before starting the gadget. This sets the USB product string; many server BIOS boot menus show this name for the USB disk (e.g. "Proxmox Install" instead of default "USB Mass Storage"). If empty, the script uses defaults: product "USB Mass Storage", manufacturer "RPi".
+6. **Connect:** Plug the server into the Pi's **USB-C** port. The server should see the disk after you click "Start gadget" in the UI.
 
 If you run the app with the default compose (named volume only, no configfs mount), the "Start gadget" button cannot work: the script would run inside the container where there is no configfs and no UDC.
 
@@ -150,6 +151,7 @@ If you run the app with the default compose (named volume only, no configfs moun
 - **Script fails with "bash\\r: No such file or directory":** The gadget scripts must use LF line endings (no CRLF). Repo has `.gitattributes` with `*.sh text eol=lf`; if scripts were edited on Windows, run `dos2unix scripts/gadget-*.sh` or re-checkout before building the image.
 - **Permission denied on backing file:** Ensure the file is readable (e.g. `chmod 644`). For configfs, the script runs as root.
 - **"Device busy" when stopping:** The host must unmount/eject the disk before you run `gadget-stop.sh`.
+- **BIOS shows "USB HDD : Linux File-Stor Gadget" instead of "Proxmox Install":** The app sets the USB *device* strings (iProduct, iManufacturer) to your "Device name (BIOS)" value; on the Pi you can confirm with `cat /sys/kernel/config/usb_gadget/g1/strings/0x409/product` (shows "Proxmox Install"). Many BIOSes, however, display the USB *interface* string (iInterface), which is set by the kernel driver `f_mass_storage` and is hardcoded as "Linux File-Stor Gadget" (including the "Stor" typo). There is no configfs attribute to override the interface string; changing it would require patching the kernel (`drivers/usb/gadget/function/f_mass_storage.c`) and rebuilding. On some firmware the device name does appear—depends on the BIOS.
 - **App in Docker, device not visible:** Use the gadget compose so the container has configfs and the host path: `docker compose -f docker-compose.raspberry.yml -f docker-compose.raspberry-gadget.yml up -d`. Ensure dtoverlay=dwc2 (and no dr_mode=host) and modules-load=dwc2 on the Pi, and the backing file path on the host (e.g. `/var/lib/install-appliance/isos/xxx.iso`) exists.
 
 ## Readiness

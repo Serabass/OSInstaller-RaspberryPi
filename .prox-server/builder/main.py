@@ -107,6 +107,11 @@ def api_build_iso_result(job_id: str):
     res = _job_results.get(job_id)
     if not res:
         raise HTTPException(status_code=404, detail="Job not found")
+    if res.get("status") == "error":
+        raise HTTPException(
+            status_code=500,
+            detail=res.get("error") or "Build failed",
+        )
     if res.get("status") != "done" or not res.get("path"):
         raise HTTPException(status_code=202, detail="Build not ready yet")
     path = res["path"]
@@ -119,6 +124,19 @@ def api_build_iso_result(job_id: str):
         media_type="application/octet-stream",
         filename=p.name,
     )
+
+
+@app.get("/api/build-iso/status/{job_id}")
+def api_build_iso_status(job_id: str):
+    """Lightweight poll: returns status without streaming the ISO. Use to wait then GET result when done."""
+    res = _job_results.get(job_id)
+    if not res:
+        return {"status": "not_found"}
+    if res.get("status") == "error":
+        return {"status": "error", "error": res.get("error") or "Build failed"}
+    if res.get("status") == "done" and res.get("path"):
+        return {"status": "done"}
+    return {"status": "building"}
 
 
 @app.get("/health")

@@ -18,7 +18,7 @@ from install_appliance.generators.proxmox import (
     emit_toml,
 )
 from install_appliance.storage import ensure_dirs, list_iso_files, list_profiles
-from install_appliance.export_service import start_gadget, stop_gadget
+from install_appliance.export_service import start_gadget, stop_gadget, get_gadget_status
 from install_appliance.ssh_prepare_iso import run_prepare_iso_via_ssh
 from install_appliance.download import (
     start_download,
@@ -376,12 +376,28 @@ def api_export_status():
     return {"exporting": False, "message": "Use start/stop to control"}
 
 
+@app.get("/api/export/gadget-status")
+def api_export_gadget_status():
+    """Probe configfs/UDC: is gadget mode ready and is gadget currently active (server should see disk)."""
+    return get_gadget_status()
+
+
 @app.post("/api/export/start")
-def api_export_start(backing_file: str):
-    """Start USB gadget with given backing file path (query or form)."""
+def api_export_start(
+    backing_file: str,
+    product: str | None = None,
+    manufacturer: str | None = None,
+    serial: str | None = None,
+):
+    """Start USB gadget with given backing file path. Optional product/manufacturer/serial set USB device name (visible in BIOS)."""
     if not backing_file or not backing_file.strip():
         raise HTTPException(status_code=400, detail="backing_file required")
-    success, msg = start_gadget(backing_file.strip())
+    success, msg = start_gadget(
+        backing_file.strip(),
+        product=product.strip() if product else None,
+        manufacturer=manufacturer.strip() if manufacturer else None,
+        serial=serial.strip() if serial else None,
+    )
     if not success:
         raise HTTPException(status_code=400, detail=msg)
     return {"ok": True, "message": msg}

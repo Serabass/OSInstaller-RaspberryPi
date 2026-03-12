@@ -13,8 +13,9 @@ import {
   Alert,
   Radio,
   InputNumber,
+  Tabs,
 } from 'antd'
-import { DownloadOutlined, ExportOutlined, StopOutlined, FileTextOutlined, CloudServerOutlined, DeleteOutlined } from '@ant-design/icons'
+import { DownloadOutlined, ExportOutlined, StopOutlined, FileTextOutlined, CloudServerOutlined, DeleteOutlined, CheckCircleOutlined } from '@ant-design/icons'
 
 const { Header, Content } = Layout
 const { Title, Text } = Typography
@@ -31,6 +32,9 @@ export default function App() {
   const [downloading, setDownloading] = useState(false)
   const [isoUrl, setIsoUrl] = useState('')
   const [proxmoxVersion, setProxmoxVersion] = useState('9.1')
+  const [ubuntuVersion, setUbuntuVersion] = useState('24.04')
+  const [ubuntuIsoUrl, setUbuntuIsoUrl] = useState('')
+  const [windowsIsoUrl, setWindowsIsoUrl] = useState('')
   const [fqdn, setFqdn] = useState('pve.local')
   const [rootPassword, setRootPassword] = useState('12345678')
   const [timezone, setTimezone] = useState('UTC')
@@ -38,8 +42,11 @@ export default function App() {
   const [tomlOut, setTomlOut] = useState('')
   const [tomlVisible, setTomlVisible] = useState(false)
   const [backingFile, setBackingFile] = useState('')
+  const [gadgetDeviceName, setGadgetDeviceName] = useState('Proxmox Install')
   const [exportMsg, setExportMsg] = useState('')
   const [exportMsgType, setExportMsgType] = useState('info')
+  const [gadgetStatus, setGadgetStatus] = useState(null)
+  const [gadgetStatusLoading, setGadgetStatusLoading] = useState(false)
   const [recentIsoUrls, setRecentIsoUrls] = useState([])
   const [recentSettings, setRecentSettings] = useState([])
   const [answerSource, setAnswerSource] = useState('http')
@@ -182,6 +189,66 @@ export default function App() {
     }
   }
 
+  const handleDownloadUbuntu = async () => {
+    const pointRelease = { '24.04': '24.04.1', '22.04': '22.04.3' }[ubuntuVersion] || ubuntuVersion
+    const url = `https://releases.ubuntu.com/${ubuntuVersion}/ubuntu-${pointRelease}-live-server-amd64.iso`
+    lastDownloadUrlRef.current = url
+    setDownloading(true)
+    try {
+      const res = await api('/api/isos/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      })
+      pollDownloadStatus(res.job_id)
+    } catch (e) {
+      message.error(e.detail || e.message || 'Failed')
+      setDownloading(false)
+    }
+  }
+
+  const handleDownloadUbuntuUrl = async () => {
+    const url = ubuntuIsoUrl.trim()
+    if (!url) {
+      message.warning('Enter URL.')
+      return
+    }
+    lastDownloadUrlRef.current = url
+    setDownloading(true)
+    try {
+      const res = await api('/api/isos/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      })
+      pollDownloadStatus(res.job_id)
+    } catch (e) {
+      message.error(e.detail || e.message || 'Failed')
+      setDownloading(false)
+    }
+  }
+
+  const handleDownloadWindowsUrl = async () => {
+    const url = windowsIsoUrl.trim()
+    if (!url) {
+      message.warning('Enter URL.')
+      return
+    }
+    lastDownloadUrlRef.current = url
+    setDownloading(true)
+    try {
+      const res = await api('/api/isos/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      })
+      pollDownloadStatus(res.job_id)
+    } catch (e) {
+      message.error(e.detail || e.message || 'Failed')
+      setDownloading(false)
+    }
+  }
+
   const handleGenerate = async () => {
     const params = {
       fqdn,
@@ -217,10 +284,17 @@ export default function App() {
       setExportMsgType('error')
       return
     }
+    const params = new URLSearchParams({ backing_file: path })
+    if (gadgetDeviceName.trim()) params.set('product', gadgetDeviceName.trim())
     try {
-      const res = await api('/api/export/start?backing_file=' + encodeURIComponent(path), {
+      const res = await api('/api/export/start?' + params.toString(), {
         method: 'POST',
       })
+      if (res.detail) {
+        setExportMsg(res.detail)
+        setExportMsgType('error')
+        return
+      }
       setExportMsg(res.message || 'Started.')
       setExportMsgType('success')
     } catch (e) {
@@ -232,11 +306,30 @@ export default function App() {
   const handleExportStop = async () => {
     try {
       const res = await api('/api/export/stop', { method: 'POST' })
+      if (res.detail) {
+        setExportMsg(res.detail)
+        setExportMsgType('error')
+        return
+      }
       setExportMsg(res.message || 'Stopped.')
       setExportMsgType('success')
     } catch (e) {
       setExportMsg(e.detail || e.message || 'Failed')
       setExportMsgType('error')
+    }
+  }
+
+  const handleGadgetStatus = async () => {
+    setGadgetStatusLoading(true)
+    setGadgetStatus(null)
+    try {
+      const res = await api('/api/export/gadget-status')
+      setGadgetStatus(res)
+      setExportMsg('')
+    } catch (e) {
+      setGadgetStatus({ error: e.detail || e.message || 'Failed' })
+    } finally {
+      setGadgetStatusLoading(false)
     }
   }
 
@@ -426,76 +519,224 @@ export default function App() {
         </Text>
 
         <Card title="ISOs" size="small" style={{ marginBottom: 16 }}>
-          <Space direction="vertical" style={{ width: '100%' }} size="middle">
-            <Space wrap align="start">
-              <Input
-                style={{ width: 320 }}
-                placeholder="https://download.proxmox.com/iso/proxmox-ve_9.1-1.iso"
-                value={isoUrl}
-                onChange={(e) => setIsoUrl(e.target.value)}
-                onPressEnter={handleDownloadUrl}
-              />
-              <Button type="primary" icon={<DownloadOutlined />} onClick={handleDownloadUrl} loading={downloading}>
-                Download from URL
-              </Button>
-            </Space>
-            {recentIsoUrls.length > 0 && (
-              <Space align="center" wrap>
-                <Text type="secondary">Recent URLs:</Text>
-                <Select
-                  placeholder="Pick a URL"
-                  style={{ minWidth: 320 }}
-                  options={recentIsoUrls.map((u) => ({ value: u, label: u.length > 56 ? u.slice(0, 53) + '...' : u }))}
-                  onChange={(v) => setIsoUrl(v || '')}
-                  allowClear
-                />
-              </Space>
-            )}
-            <Space wrap>
-              <Select
-                value={proxmoxVersion}
-                onChange={setProxmoxVersion}
-                options={[
-                  { value: '9.1', label: '9.1' },
-                  { value: '9.0', label: '9.0' },
-                  { value: '8.4', label: '8.4' },
-                  { value: '8.2', label: '8.2' },
-                ]}
-                style={{ width: 80 }}
-              />
-              <Button icon={<DownloadOutlined />} onClick={handleDownloadProxmox} loading={downloading}>
-                Download Proxmox ISO
-              </Button>
-            </Space>
-            {downloadProgress && (
-              <Space direction="vertical" size={0}>
-                {downloadStatusText && <Text type="secondary">{downloadStatusText}</Text>}
-                <Progress percent={downloadPct} status="active" style={{ maxWidth: 400 }} />
-              </Space>
-            )}
-          </Space>
-          <List
-            size="small"
-            style={{ marginTop: 16 }}
-            dataSource={isos}
-            locale={{ emptyText: 'No ISO files. Download one above or add to data dir isos/.' }}
-            renderItem={(i) => (
-              <List.Item
-                actions={[
-                  <Button
-                    key="delete"
-                    type="text"
-                    danger
-                    size="small"
-                    icon={<DeleteOutlined />}
-                    onClick={() => handleDeleteIso(i.path)}
-                    aria-label="Delete ISO"
-                  />,
-                ]}
-              >
-                {i.name} ({(i.size / 1024 / 1024).toFixed(1)} MiB)
-              </List.Item>
-            )}
+          <Tabs
+            defaultActiveKey="proxmox"
+            items={[
+              {
+                key: 'proxmox',
+                label: 'Proxmox VE',
+                children: (
+                  <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                    <Space wrap align="start">
+                      <Input
+                        style={{ width: 320 }}
+                        placeholder="https://download.proxmox.com/iso/proxmox-ve_9.1-1.iso"
+                        value={isoUrl}
+                        onChange={(e) => setIsoUrl(e.target.value)}
+                        onPressEnter={handleDownloadUrl}
+                      />
+                      <Button type="primary" icon={<DownloadOutlined />} onClick={handleDownloadUrl} loading={downloading}>
+                        Download from URL
+                      </Button>
+                    </Space>
+                    {recentIsoUrls.length > 0 && (
+                      <Space align="center" wrap>
+                        <Text type="secondary">Recent URLs:</Text>
+                        <Select
+                          placeholder="Pick a URL"
+                          style={{ minWidth: 320 }}
+                          options={recentIsoUrls.map((u) => ({ value: u, label: u.length > 56 ? u.slice(0, 53) + '...' : u }))}
+                          onChange={(v) => setIsoUrl(v || '')}
+                          allowClear
+                        />
+                      </Space>
+                    )}
+                    <Space wrap>
+                      <Select
+                        value={proxmoxVersion}
+                        onChange={setProxmoxVersion}
+                        options={[
+                          { value: '9.1', label: '9.1' },
+                          { value: '9.0', label: '9.0' },
+                          { value: '8.4', label: '8.4' },
+                          { value: '8.2', label: '8.2' },
+                        ]}
+                        style={{ width: 80 }}
+                      />
+                      <Button icon={<DownloadOutlined />} onClick={handleDownloadProxmox} loading={downloading}>
+                        Download Proxmox ISO
+                      </Button>
+                    </Space>
+                    {downloadProgress && (
+                      <Space direction="vertical" size={0}>
+                        {downloadStatusText && <Text type="secondary">{downloadStatusText}</Text>}
+                        <Progress percent={downloadPct} status="active" style={{ maxWidth: 400 }} />
+                      </Space>
+                    )}
+                    <List
+                      size="small"
+                      style={{ marginTop: 8 }}
+                      dataSource={isos}
+                      locale={{ emptyText: 'No ISO files. Download one above or add to data dir isos/.' }}
+                      renderItem={(i) => (
+                        <List.Item
+                          actions={[
+                            <Button
+                              key="delete"
+                              type="text"
+                              danger
+                              size="small"
+                              icon={<DeleteOutlined />}
+                              onClick={() => handleDeleteIso(i.path)}
+                              aria-label="Delete ISO"
+                            />,
+                          ]}
+                        >
+                          {i.name} ({(i.size / 1024 / 1024).toFixed(1)} MiB)
+                        </List.Item>
+                      )}
+                    />
+                  </Space>
+                ),
+              },
+              {
+                key: 'ubuntu',
+                label: 'Ubuntu',
+                children: (
+                  <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                    <Space wrap align="start">
+                      <Input
+                        style={{ width: 320 }}
+                        placeholder="https://releases.ubuntu.com/24.04/ubuntu-24.04-live-server-amd64.iso"
+                        value={ubuntuIsoUrl}
+                        onChange={(e) => setUbuntuIsoUrl(e.target.value)}
+                        onPressEnter={handleDownloadUbuntuUrl}
+                      />
+                      <Button
+                        type="primary"
+                        icon={<DownloadOutlined />}
+                        loading={downloading}
+                        onClick={handleDownloadUbuntuUrl}
+                      >
+                        Download from URL
+                      </Button>
+                    </Space>
+                    <Space wrap>
+                      <Select
+                        value={ubuntuVersion}
+                        onChange={setUbuntuVersion}
+                        options={[
+                          { value: '24.04', label: '24.04 LTS' },
+                          { value: '22.04', label: '22.04 LTS' },
+                        ]}
+                        style={{ width: 120 }}
+                      />
+                      <Button icon={<DownloadOutlined />} onClick={handleDownloadUbuntu} loading={downloading}>
+                        Download Ubuntu Server ISO
+                      </Button>
+                    </Space>
+                    {downloadProgress && (
+                      <Space direction="vertical" size={0}>
+                        {downloadStatusText && <Text type="secondary">{downloadStatusText}</Text>}
+                        <Progress percent={downloadPct} status="active" style={{ maxWidth: 400 }} />
+                      </Space>
+                    )}
+                    <List
+                      size="small"
+                      style={{ marginTop: 8 }}
+                      dataSource={isos}
+                      locale={{ emptyText: 'No ISO files. Download one above or add to data dir isos/.' }}
+                      renderItem={(i) => (
+                        <List.Item
+                          actions={[
+                            <Button
+                              key="delete"
+                              type="text"
+                              danger
+                              size="small"
+                              icon={<DeleteOutlined />}
+                              onClick={() => handleDeleteIso(i.path)}
+                              aria-label="Delete ISO"
+                            />,
+                          ]}
+                        >
+                          {i.name} ({(i.size / 1024 / 1024).toFixed(1)} MiB)
+                        </List.Item>
+                      )}
+                    />
+                  </Space>
+                ),
+              },
+              {
+                key: 'windows',
+                label: 'Windows',
+                children: (
+                  <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                    <Alert
+                      type="info"
+                      showIcon
+                      message="Official Windows ISOs"
+                      description={
+                        <>
+                          Microsoft does not provide stable direct ISO links. Open the official page, choose edition and language, then copy the download link and paste below.
+                          <Space style={{ marginTop: 8 }} wrap>
+                            <a href="https://www.microsoft.com/software-download/windows11" target="_blank" rel="noopener noreferrer">Windows 11</a>
+                            <a href="https://www.microsoft.com/software-download/windows10ISO" target="_blank" rel="noopener noreferrer">Windows 10</a>
+                          </Space>
+                        </>
+                      }
+                      style={{ marginBottom: 8 }}
+                    />
+                    <Space wrap align="start">
+                      <Input
+                        style={{ width: 360 }}
+                        placeholder="Paste direct ISO URL from Microsoft download page"
+                        value={windowsIsoUrl}
+                        onChange={(e) => setWindowsIsoUrl(e.target.value)}
+                        onPressEnter={handleDownloadWindowsUrl}
+                      />
+                      <Button
+                        type="primary"
+                        icon={<DownloadOutlined />}
+                        loading={downloading}
+                        onClick={handleDownloadWindowsUrl}
+                      >
+                        Download from URL
+                      </Button>
+                    </Space>
+                    {downloadProgress && (
+                      <Space direction="vertical" size={0}>
+                        {downloadStatusText && <Text type="secondary">{downloadStatusText}</Text>}
+                        <Progress percent={downloadPct} status="active" style={{ maxWidth: 400 }} />
+                      </Space>
+                    )}
+                    <List
+                      size="small"
+                      style={{ marginTop: 8 }}
+                      dataSource={isos}
+                      locale={{ emptyText: 'No ISO files. Download one above or add to data dir isos/.' }}
+                      renderItem={(i) => (
+                        <List.Item
+                          actions={[
+                            <Button
+                              key="delete"
+                              type="text"
+                              danger
+                              size="small"
+                              icon={<DeleteOutlined />}
+                              onClick={() => handleDeleteIso(i.path)}
+                              aria-label="Delete ISO"
+                            />,
+                          ]}
+                        >
+                          {i.name} ({(i.size / 1024 / 1024).toFixed(1)} MiB)
+                        </List.Item>
+                      )}
+                    />
+                  </Space>
+                ),
+              },
+            ]}
           />
         </Card>
 
@@ -688,6 +929,17 @@ export default function App() {
               onChange={(e) => setBackingFile(e.target.value)}
               style={{ maxWidth: 480 }}
             />
+            <Space align="center" wrap>
+              <Text type="secondary">Device name (BIOS):</Text>
+              <Input
+                placeholder="e.g. Proxmox Install"
+                value={gadgetDeviceName}
+                onChange={(e) => setGadgetDeviceName(e.target.value)}
+                style={{ width: 220 }}
+                allowClear
+              />
+              <Text type="secondary" style={{ fontSize: 12 }}>Shown in boot menu; empty = &quot;Proxmox Install&quot;</Text>
+            </Space>
             <Space>
               <Button type="primary" icon={<ExportOutlined />} onClick={handleExportStart}>
                 Start gadget (connect USB to server)
@@ -695,9 +947,32 @@ export default function App() {
               <Button icon={<StopOutlined />} onClick={handleExportStop}>
                 Stop gadget
               </Button>
+              <Button icon={<CheckCircleOutlined />} onClick={handleGadgetStatus} loading={gadgetStatusLoading}>
+                Check Gadget mode
+              </Button>
             </Space>
             {exportMsg && (
               <Alert message={exportMsg} type={exportMsgType} showIcon style={{ marginTop: 8 }} />
+            )}
+            {gadgetStatus && !gadgetStatus.error && (
+              <Alert
+                type={gadgetStatus.gadget_active ? 'success' : gadgetStatus.configfs_ok && gadgetStatus.udc_ok ? 'info' : 'warning'}
+                showIcon
+                message="Gadget status"
+                description={
+                  <Space direction="vertical" size={0} style={{ fontSize: 12 }}>
+                    <Text>configfs: {gadgetStatus.configfs_ok ? 'OK' : 'fail'}</Text>
+                    <Text>UDC: {gadgetStatus.udc_ok ? (gadgetStatus.udc_name || 'OK') : 'fail'}</Text>
+                    <Text>Gadget active: {gadgetStatus.gadget_active ? 'yes' : 'no'}</Text>
+                    {gadgetStatus.backing_file && <Text>Backing file: {gadgetStatus.backing_file}</Text>}
+                    {gadgetStatus.message && <Text type="secondary">{gadgetStatus.message}</Text>}
+                  </Space>
+                }
+                style={{ marginTop: 8 }}
+              />
+            )}
+            {gadgetStatus?.error && (
+              <Alert message={gadgetStatus.error} type="error" showIcon style={{ marginTop: 8 }} />
             )}
           </Space>
         </Card>

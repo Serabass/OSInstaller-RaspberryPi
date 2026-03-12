@@ -11,7 +11,8 @@ ID_VENDOR="${ID_VENDOR:-0x1d6b}"
 ID_PRODUCT="${ID_PRODUCT:-0x0104}"
 SERIAL="${SERIAL:-fedcba9876543210}"
 MANUFACTURER="${MANUFACTURER:-RPi}"
-PRODUCT="${PRODUCT:-USB Mass Storage}"
+# Default product name shown in BIOS (device iProduct). Some BIOSes show the interface string instead (iInterface), which is hardcoded in the kernel as "Linux File-Stor Gadget" and cannot be overridden via configfs.
+PRODUCT="${PRODUCT:-Proxmox Install}"
 
 err() { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "[gadget-start] $*"; }
@@ -31,9 +32,10 @@ cd "$CONFIGFS/$GADGET_NAME"
 echo "$ID_VENDOR"  > idVendor
 echo "$ID_PRODUCT" > idProduct
 mkdir -p strings/0x409
-echo "$SERIAL"     > strings/0x409/serialnumber
-echo "$MANUFACTURER" > strings/0x409/manufacturer
-echo "$PRODUCT"    > strings/0x409/product
+# Device name in BIOS: no trailing newline (configfs expects single line)
+printf '%s' "$SERIAL"     > strings/0x409/serialnumber
+printf '%s' "$MANUFACTURER" > strings/0x409/manufacturer
+printf '%s' "$PRODUCT"    > strings/0x409/product
 
 mkdir -p configs/c.1
 mkdir -p functions/mass_storage.usb0
@@ -41,6 +43,9 @@ echo 1 > functions/mass_storage.usb0/lun.0/removable
 echo 0 > functions/mass_storage.usb0/lun.0/ro
 echo "$BACKING_FILE" > functions/mass_storage.usb0/lun.0/file
 ln -s functions/mass_storage.usb0 configs/c.1/
-echo "$(ls /sys/class/udc)" > UDC
+# Bind first available UDC (single line, no trailing newline)
+UDC_NAME="$(ls /sys/class/udc 2>/dev/null | head -n1)"
+[[ -n "$UDC_NAME" ]] || err "No UDC found in /sys/class/udc"
+echo -n "$UDC_NAME" > UDC
 info "Gadget started. Connect USB-C to host."
 exit 0
